@@ -233,22 +233,12 @@
             display: flex;
             align-items: stretch;
             white-space: nowrap;
-            animation: tickerScroll 80s linear infinite;
-            -webkit-animation: tickerScroll 80s linear infinite;
             will-change: transform;
             -webkit-transform: translateZ(0);
             transform: translateZ(0);
             height: 100%;
         }
 
-        @-webkit-keyframes tickerScroll {
-            0%   { -webkit-transform: translateZ(0) translateX(0); }
-            100% { -webkit-transform: translateZ(0) translateX(-50%); }
-        }
-        @keyframes tickerScroll {
-            0%   { transform: translateZ(0) translateX(0); }
-            100% { transform: translateZ(0) translateX(-50%); }
-        }
 
         /*
           BRIGHTSIGN / MEMORY OPTIMIZATION:
@@ -400,30 +390,15 @@
         .ti-stat-val .hi { font-weight: 800; color: #ffcc00; }
 
         .ti-dot { color: #444; font-size: 1.4vw; margin: 0 0.55vw; -webkit-flex-shrink: 0; flex-shrink: 0; }
-
-        /* ── News headline card ── */
-        .ticker-news {
-            max-width: 60vw;
-            background: #131320;
-            border-right-color: #22224a;
-        }
-
-        .ti-sport-news {
-            background: #1a1a3a !important;
-            border-color: #33337a !important;
-            color: #aabbff !important;
-        }
-
-        .ti-news-hl {
-            font-size: 1.2vw;
-            font-weight: 600;
-            color: #e8e8e8;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            letter-spacing: 0.01vw;
-            max-width: 52vw;
-        }
+        /* Minnesota teams: gold edge + gold league chip */
+        .ticker-item.is-mn { box-shadow: inset 0.3vw 0 0 #ffcc33; background: #1d1a10; }
+        .ticker-item.is-mn .ti-sport { background: #ffcc33; border-color: #ffcc33; color: #7a0019; }
+        .ticker-item.is-mn.is-live .ti-sport { background: #ffcc33; border-color: #ff7700; color: #7a0019; }
+        .ti-rank { font-size: 0.82vw; font-weight: 800; color: #ffcc33; margin-right: -0.1vw; }   /* college Top 25 */
+        .ti-rec  { font-size: 0.78vw; font-weight: 600; color: #666; white-space: nowrap; }       /* season record, upcoming games */
+        .ti-tv   { font-size: 0.78vw; font-weight: 700; color: #6aa8e8; margin-left: 0.5vw; white-space: nowrap; -webkit-flex-shrink: 0; flex-shrink: 0; }
+        .ti-sit  { font-size: 0.78vw; font-weight: 700; color: #ddd; margin-left: 0.5vw; white-space: nowrap; -webkit-flex-shrink: 0; flex-shrink: 0; }
+        .ti-sit.redzone { color: #ff5555; }
 
         .ticker-loading {
             color: #666;
@@ -537,48 +512,157 @@ function updateClock() {
     });
 }
 
-/*
-  Self-scheduling setTimeout chain — immune to BrightSign's idle throttling.
-  Syncs to the next minute boundary, then reschedules itself every 60s.
-  Each call schedules the next one, so the browser can never silently drop it.
-*/
-function scheduleClock() {
+updateClock();
+/* setTimeout chains throughout: BrightSign's Chromium throttles setInterval when idle */
+function clockTick() {
     updateClock();
-    var msToNextMinute = (60 - new Date().getSeconds()) * 1000;
-    setTimeout(function() {
-        updateClock();
-        (function tick() {
-            setTimeout(function() { updateClock(); tick(); }, 60000);
-        })();
-    }, msToNextMinute);
+    setTimeout(clockTick, (60 - new Date().getSeconds()) * 1000);   /* re-sync to the minute every tick */
 }
-scheduleClock();
+setTimeout(clockTick, (60 - new Date().getSeconds()) * 1000);
 
 /* ════════════════════════════════════════════════════════
    2. SLIDES AUTO-REFRESH (30 min)
-   Self-scheduling setTimeout — not throttleable by BrightSign.
 ════════════════════════════════════════════════════════ */
-(function scheduleSlides() {
-    setTimeout(function() {
-        var f = document.getElementById('slides-frame');
-        if (f) f.src = f.src;
-        scheduleSlides();
-    }, 1800000);
-})();
+function refreshSlides() {
+    var f = document.getElementById('slides-frame');
+    f.src = f.src;
+    setTimeout(refreshSlides, 1800000);
+}
+setTimeout(refreshSlides, 1800000);
 
 /* ════════════════════════════════════════════════════════
-   3. TICKER ANIMATION — pause when page/screen is hidden
+   3. TICKER SCROLLING — also pauses when page/screen is hidden
       Saves continuous GPU usage on the BrightSign player
       when the display is off or input is switched.
 ════════════════════════════════════════════════════════ */
 var track = document.getElementById('ticker-track');
 
-document.addEventListener('visibilitychange', function() {
-    if (track) {
-        track.style.webkitAnimationPlayState = document.hidden ? 'paused' : 'running';
-        track.style.animationPlayState       = document.hidden ? 'paused' : 'running';
+/*
+  STEADY SCROLLER
+  Moves the strip at a constant speed and keeps it from ever visibly jumping:
+    - The strip holds the full list at least twice. Each pass ends exactly where the next
+      begins, using measured positions, so the wrap-around can't be seen.
+    - update(): items on screen (or about to be) are left alone; the caller retries them
+      once they have scrolled off. If an off-screen change alters the strip's length, the
+      scroll position is corrected by the same amount.
+    - build(): items still on screen at the end of a pass are kept as a lead-in, and the
+      new list follows them, so new content always scrolls in from the right.
+  Uses element.animate (Chromium 36+), which runs on the GPU like a CSS animation.
+*/
+function createScroller(track, wrap, screensPerSec, groupSize) {
+    var anim = null, from = 0, to = 0, dur = 1;
+    var lead = 0, cycle = 0;            /* number of child nodes in the lead-in / in one full list */
+    var start = 0, len = 0;             /* px: where the list starts, and its length */
+    var api = { onLoop: null };
+
+    function kids()    { return track.children; }
+    function leftOf(n) { return n.getBoundingClientRect().left - track.getBoundingClientRect().left; }
+    function pos() {
+        if (!anim) return from;
+        var t = Math.min(dur, Math.max(0, anim.currentTime || 0));
+        return from + (to - from) * t / dur;
     }
-});
+    function measure() {
+        start = leftOf(kids()[lead]);
+        len   = leftOf(kids()[lead + cycle]) - start;
+    }
+    function run(x) {
+        var old = anim;
+        from = x;
+        to   = Math.max(x, start + len);
+        dur  = Math.max(1, (to - from) / (window.innerWidth * screensPerSec) * 1000);
+        anim = track.animate(
+            [{ transform: 'translateX(' + (-from) + 'px)' }, { transform: 'translateX(' + (-to) + 'px)' }],
+            { duration: dur, easing: 'linear', fill: 'both' });
+        anim.onfinish = passDone;
+        if (old) { old.onfinish = null; old.cancel(); }
+        if (document.hidden) anim.pause();
+    }
+    function passDone() {
+        if (api.onLoop && api.onLoop()) return;   /* true = new content was built */
+        /* If the copy on screen is still waiting for an update that the first copy already has,
+           wrapping would change its text in view. Move the first copy to the back instead,
+           so the one being shown carries on. */
+        var c = [].slice.call(kids()), rest = c.slice(lead + cycle);
+        if (!sameText(rest, c.slice(lead))) {
+            c.slice(lead, lead + cycle).forEach(function(n) { track.appendChild(n); });
+            measure();
+        }
+        run(start);
+    }
+    function sameText(a, b) {
+        for (var i = 0; i < a.length; i++) {
+            if (!b[i] || a[i].textContent !== b[i].textContent) return false;
+        }
+        return true;
+    }
+
+    /* makeList() returns a fresh array of nodes for one full list. Call when nothing is built, or from onLoop. */
+    api.build = function(makeList) {
+        var keep = [], i, c = kids(), first = makeList();
+        if (cycle) {
+            var x = pos(), edge = x + wrap.clientWidth;
+            for (i = lead + cycle; i < c.length; i++) {
+                if (leftOf(c[i]) >= edge && keep.length % groupSize === 0) break;
+                keep.push(c[i]);
+            }
+            if (sameText(keep, first)) keep = [];   /* the new list opens the same way: no lead-in needed */
+        }
+        var frag = document.createDocumentFragment();
+        keep.forEach(function(n)  { frag.appendChild(n); });
+        first.forEach(function(n) { frag.appendChild(n); });
+        makeList().forEach(function(n) { frag.appendChild(n); });
+        track.textContent = '';
+        track.appendChild(frag);
+        lead  = keep.length;
+        cycle = first.length;
+        measure();
+        /* a short list needs extra copies to fill the screen */
+        var copies = Math.ceil(wrap.clientWidth / Math.max(1, len)) + 1;
+        for (i = 2; i < copies; i++) {
+            makeList().forEach(function(n) { track.appendChild(n); });
+        }
+        run(0);
+    };
+
+    /* change(isBusy) edits or replaces items, skipping any where isBusy(node) is true */
+    api.update = function(change) {
+        if (!cycle) return;
+        var x = pos(), w = wrap.clientWidth, c = kids(), i, anchor = null, spans = [];
+        for (i = 0; i < c.length; i++) {
+            var l = leftOf(c[i]), r = l + c[i].getBoundingClientRect().width;
+            if (!anchor && r > x) anchor = c[i];
+            if (r > x && l < x + w * 1.25) spans.push(c[i]);
+        }
+        var before = anchor ? leftOf(anchor) : 0, oldStart = start, oldLen = len;
+        change(function(node) { return spans.indexOf(node) !== -1; });
+        measure();
+        var shift = anchor ? leftOf(anchor) - before : 0;
+        if (Math.abs(shift) > 0.01 || Math.abs(start - oldStart) > 0.01 || Math.abs(len - oldLen) > 0.01) {
+            run(pos() + shift);
+        }
+    };
+
+    api.clear = function() {
+        if (anim) { anim.onfinish = null; anim.cancel(); anim = null; }
+        track.textContent = '';
+        lead = cycle = start = len = from = to = 0;
+    };
+
+    /* Everything is sized in vw, so on resize keep the same relative spot */
+    window.addEventListener('resize', function() {
+        if (!cycle || !len) return;
+        var part = (pos() - start) / len;
+        measure();
+        run(Math.max(0, start + part * len));
+    });
+    document.addEventListener('visibilitychange', function() {
+        if (!anim) return;
+        if (document.hidden) anim.pause(); else anim.play();
+    });
+    return api;
+}
+
 
 /* ════════════════════════════════════════════════════════
    4. ESPN TICKER
@@ -587,8 +671,6 @@ var ESPN_BASE       = 'https://site.api.espn.com/apis/site/v2/sports';
 var FETCH_TIMEOUT   = 7000;    // abort if ESPN takes > 7s
 var STALE_THRESHOLD = 300000;  // warn if no update for 5 min
 var MAX_STAT_CATS   = 3;
-var SPORT_MAX_STATS = { MLB: 4 };
-function maxStats(sport) { return SPORT_MAX_STATS[sport] || MAX_STAT_CATS; }
 
 /*
   NETWORK EFFICIENCY: season-aware league list.
@@ -599,14 +681,23 @@ var LEAGUES = [
     { label: 'NFL',   path: 'football/nfl',                              months: [9,10,11,12,1,2]          },
     { label: 'NBA',   path: 'basketball/nba',                            months: [10,11,12,1,2,3,4,5,6]    },
     { label: 'NHL',   path: 'hockey/nhl',                                months: [10,11,12,1,2,3,4,5,6]    },
+    { label: 'PWHL',  path: 'hockey/pwhl',                               months: [11,12,1,2,3,4,5]         },
     { label: 'MLB',   path: 'baseball/mlb',                              months: [3,4,5,6,7,8,9,10]        },
     { label: 'MLS',   path: 'soccer/usa.1',                              months: [2,3,4,5,6,7,8,9,10,11]   },
     { label: 'CFB',   path: 'football/college-football',                 months: [8,9,10,11,12,1]          },
     { label: 'CBB',   path: 'basketball/mens-college-basketball',        months: [11,12,1,2,3,4]           },
     { label: 'WCBB',  path: 'basketball/womens-college-basketball',      months: [11,12,1,2,3,4]           },
-    { label: 'WNBA',  path: 'basketball/wnba',                           months: [5,6,7,8,9,10]            }
+    { label: 'WNBA',  path: 'basketball/wnba',                           months: [5,6,7,8,9,10]            },
+    { label: 'NASCAR',path: 'racing/nascar-cup',                         months: [2,3,4,5,6,7,8,9,10,11]   }
 ];
 
+/* Minnesota teams (Vikings, Wild, Wolves, Twins, Lynx, Frost, MN United, Gophers) all have an
+   ESPN location starting with "Minnesota". They go to the front of the ticker with a gold edge. */
+function isMinnesota(team) { return /^Minnesota/.test((team && team.location) || ''); }
+/* College leagues have far too many games to show them all: only games with a
+   Top 25 team or a Minnesota team are kept. */
+var COLLEGE = { CFB: true, CBB: true, WCBB: true };
+var FINAL_KEEP_MS = 30 * 3600000;   /* finished games stay on the ticker about a day (30 h from kickoff) */
 function inSeason(league) {
     var month = new Date().getMonth() + 1;
     return league.months.indexOf(month) !== -1;
@@ -621,7 +712,7 @@ var SPORT_CATS = {
     WNBA:   ['points', 'rebounds', 'assists'],
     NHL:    ['goals', 'assists', 'points'],
     PWHL:   ['goals', 'assists', 'points'],
-    MLB:    ['hits', 'home runs', 'rbi', 'strikeouts'],
+    MLB:    ['hits', 'home runs', 'rbi'],
     MLS:    ['goals', 'assists', 'shots'],
     NASCAR: ['position', 'laps led', 'status']
 };
@@ -653,7 +744,6 @@ function normCat(raw) {
 
 /* ── State ── */
 var allGames      = [];
-var allNews       = [];
 var prevStateMap  = {};
 var lastSuccessAt = Date.now();
 var leagueErrors  = {};   // label → consecutive error count
@@ -690,26 +780,41 @@ function onLeagueError(label) {
 /* ════════════════════════════════════════════════════════
    MAIN FETCH CYCLE
 ════════════════════════════════════════════════════════ */
-function fetchAllScores() {
+/* Calls done() when the whole cycle (scores + stats) has finished, so the next
+   cycle is only scheduled after this one ends and slow game days can't pile up requests. */
+function fetchAllScores(done) {
+    done = done || function() {};
     var active = LEAGUES.filter(inSeason);
-    if (!active.length) return;
-
+    if (!active.length) { showTickerMessage('No leagues in season'); done(); return; }
     var promises = active.map(function(l) { return fetchLeague(l); });
-
     Promise.allSettled(promises).then(function(results) {
         var games = [];
+        var anyOk = false;
         results.forEach(function(r) {
-            if (r.status === 'fulfilled') {
-                games = games.concat(r.value);
+            if (r.status === 'fulfilled' && r.value.ok) {
+                anyOk = true;
+                games = games.concat(r.value.games);
             }
+        });
+        if (!anyOk) { done(); return; }   /* every league failed: keep what's on screen, let the stale banner show */
+        /* SHORTER LOOP: drop old finals, and college games without a ranked or Minnesota team */
+        var now = Date.now();
+        games = games.filter(function(g) {
+            if (g.isFinal && g.startMs && now - g.startMs > FINAL_KEEP_MS) return false;
+            if (COLLEGE[g.sport] && !g.isMN && !g.away.rank && !g.home.rank) return false;
+            return true;
         });
 
         // Sort: live → final → upcoming
+        /* Sort: Minnesota first, then live → final → upcoming;
+           newest finals first, soonest upcoming games first */
         games.sort(function(a, b) {
+            if (a.isMN !== b.isMN) return a.isMN ? -1 : 1;
             var order = { '2': 0, '3': 1, '1': 2 };
             var oa = (order[a.stateId] !== undefined) ? order[a.stateId] : 3;
             var ob = (order[b.stateId] !== undefined) ? order[b.stateId] : 3;
-            return oa - ob;
+            if (oa !== ob) return oa - ob;
+            return a.stateId === '3' ? (b.startMs - a.startMs) : (a.startMs - b.startMs);
         });
 
         /*
@@ -744,19 +849,21 @@ function fetchAllScores() {
             games.forEach(function(g) { prevStateMap[g.eventId] = g.stateId; });
 
             allGames = games;
-
-            // Fetch news then build ticker with news + scores
-            var activeLeagues = active;
-            fetchNews(activeLeagues).then(function() {
-                buildTicker(allGames, allNews);
-                lastSuccessAt = Date.now();
-                staleBanner.style.display = 'none';
-            });
+            if (games.length) buildTicker(games);
+            else showTickerMessage('No games scheduled right now');
+            lastSuccessAt = Date.now();
+            staleBanner.style.display = 'none';
+            done();
         });
     });
 }
-
-
+/* Stale data watchdog — checks every 60 s */
+function staleCheck() {
+    staleBanner.style.display =
+        (Date.now() - lastSuccessAt > STALE_THRESHOLD) ? 'block' : 'none';
+    setTimeout(staleCheck, 60000);
+}
+setTimeout(staleCheck, 60000);
 
 /* ════════════════════════════════════════════════════════
    FETCH HELPERS — timeout + backoff
@@ -781,13 +888,13 @@ function fetchLeague(league) {
         .then(function(data) {
             onLeagueSuccess(label);
             var events = data.events || [];
-            return events.map(function(ev) {
+            return { ok: true, games: events.map(function(ev) {
                 return parseEvent(ev, label, league.path);
-            }).filter(Boolean);
+            }).filter(Boolean) };
         })
         .catch(function(err) {
             onLeagueError(label);
-            return [];
+            return { ok: false, games: [] };
         });
 }
 
@@ -802,38 +909,6 @@ function loadStats(game) {
             if (data) game.stats = parseStats(data, game.sport);
         })
         .catch(function() { /* stats are optional — never break */ });
-}
-
-/* ════════════════════════════════════════════════════════
-   NEWS FETCH — ESPN per-sport /news endpoint
-   Up to 3 headlines per active league, deduped, max 15.
-════════════════════════════════════════════════════════ */
-var MAX_NEWS_PER_LEAGUE = 3;
-var MAX_NEWS_TOTAL      = 15;
-
-function fetchNews(activeLeagues) {
-    var promises = activeLeagues.map(function(league) {
-        var url = ESPN_BASE + '/' + league.path + '/news?limit=' + MAX_NEWS_PER_LEAGUE;
-        return fetchWithTimeout(url)
-            .then(function(res) { if (!res.ok) return []; return res.json(); })
-            .then(function(data) {
-                if (!data || !data.articles) return [];
-                return data.articles.slice(0, MAX_NEWS_PER_LEAGUE).map(function(a) {
-                    return { type: 'news', sport: league.label, headline: a.headline || '' };
-                }).filter(function(n) { return n.headline.length > 0; });
-            })
-            .catch(function() { return []; });
-    });
-    return Promise.allSettled(promises).then(function(results) {
-        var seen = {}, items = [];
-        results.forEach(function(r) {
-            if (r.status !== 'fulfilled') return;
-            r.value.forEach(function(n) {
-                if (!seen[n.headline]) { seen[n.headline] = true; items.push(n); }
-            });
-        });
-        allNews = items.slice(0, MAX_NEWS_TOTAL);
-    });
 }
 
 /* ════════════════════════════════════════════════════════
@@ -867,13 +942,39 @@ function parseEvent(ev, sport, path) {
             statusText = (detail && detail.toLowerCase().indexOf('ot') !== -1) ? 'Final/OT' : 'Final';
         } else {
             var d = ev.date ? new Date(ev.date) : null;
-            statusText = d
-                ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: CONFIG.timeZone })
-                : detail;
+            if (d && !isNaN(d.getTime())) {
+                statusText = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: CONFIG.timeZone });
+                /* NFL and others list the whole week: "Sun 12:00 PM" for games that aren't today */
+                var dayOpts = { timeZone: CONFIG.timeZone, year: 'numeric', month: 'numeric', day: 'numeric' };
+                if (d.toLocaleDateString('en-US', dayOpts) !== new Date().toLocaleDateString('en-US', dayOpts)) {
+                    statusText = d.toLocaleDateString('en-US', { weekday: 'short', timeZone: CONFIG.timeZone }) + ' ' + statusText;
+                }
+            } else {
+                statusText = detail;
+            }
         }
 
         var awayTeam = away.team || {};
         var homeTeam = home.team || {};
+        /* Extra details ESPN already sends */
+        function rankOf(c)   { var r = c.curatedRank && c.curatedRank.current; return (r >= 1 && r <= 25) ? r : 0; }
+        function recordOf(c) { return (c.records && c.records[0] && c.records[0].summary) || ''; }
+        var casts = comp.broadcasts || [];
+        /* National channel; another team's local channel (e.g. BlazerVision) is only useful for Minnesota games */
+        var cast  = safeFind(casts, function(b) { return b.market === 'national'; })
+                 || ((isMinnesota(awayTeam) || isMinnesota(homeTeam)) ? casts[0] : null);
+        var tv    = (cast && cast.names && cast.names[0]) || '';
+        /* Live football: "3rd & 7 · MIN ball" */
+        var sitText = '', redZone = false;
+        if (stateId === '2' && comp.situation && (sport === 'NFL' || sport === 'CFB')) {
+            var sit = comp.situation;
+            sitText = sit.shortDownDistanceText || '';
+            var poss = sit.possession === awayTeam.id ? awayTeam.abbreviation
+                     : sit.possession === homeTeam.id ? homeTeam.abbreviation : '';
+            if (poss) sitText += (sitText ? ' \u00b7 ' : '') + poss + ' ball';
+            redZone = !!sit.isRedZone;
+        }
+        var startMs = ev.date ? new Date(ev.date).getTime() : 0;
 
         // Preserve existing stats across cycles to avoid flicker
         var existingGame = safeFind(allGames, function(g) { return g.eventId === ev.id; });
@@ -883,8 +984,15 @@ function parseEvent(ev, sport, path) {
             sport:      sport,
             path:       path,
             eventId:    ev.id,
-            away:       { abbr: awayTeam.abbreviation || '?', logo: awayTeam.logo || '', score: aScore, won: awayWon },
-            home:       { abbr: homeTeam.abbreviation || '?', logo: homeTeam.logo || '', score: hScore, won: homeWon },
+            away:       { abbr: awayTeam.abbreviation || '?', logo: awayTeam.logo || '', score: aScore, won: awayWon,
+                          rank: rankOf(away), record: recordOf(away) },
+            home:       { abbr: homeTeam.abbreviation || '?', logo: homeTeam.logo || '', score: hScore, won: homeWon,
+                          rank: rankOf(home), record: recordOf(home) },
+            isMN:       isMinnesota(awayTeam) || isMinnesota(homeTeam),
+            startMs:    isNaN(startMs) ? 0 : startMs,
+            tv:         tv,
+            sitText:    sitText,
+            redZone:    redZone,
             statusText: statusText,
             isLive:     isLive,
             isFinal:    isFinal,
@@ -951,7 +1059,7 @@ function extractNestedLeaders(teamLeaders, sport) {
             const ib = priorities.findIndex(p => keyB.includes(p));
             return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
         })
-        .slice(0, maxStats(sport))
+        .slice(0, MAX_STAT_CATS)
         .map(([, v]) => v.best);
 }
 
@@ -964,7 +1072,7 @@ const BOXSCORE_WANT = {
     WNBA:   [{ col: 'points',        label: 'PTS'  }, { col: 'rebounds',      label: 'REB'  }, { col: 'assists',        label: 'AST'  }],
     NHL:    [{ col: 'goals',         label: 'G'    }, { col: 'assists',       label: 'A'    }, { col: 'points',         label: 'PTS'  }],
     PWHL:   [{ col: 'goals',         label: 'G'    }, { col: 'assists',       label: 'A'    }, { col: 'points',         label: 'PTS'  }],
-    MLB:    [{ col: 'hits',          label: 'H'    }, { col: 'homeRuns',      label: 'HR'   }, { col: 'RBIs',           label: 'RBI'  }, { col: 'strikeouts',    label: 'K'    }],
+    MLB:    [{ col: 'hits',          label: 'H'    }, { col: 'homeRuns',      label: 'HR'   }, { col: 'RBIs',           label: 'RBI'  }],
     MLS:    [{ col: 'goals',         label: 'G'    }, { col: 'assists',       label: 'A'    }, { col: 'shots',          label: 'SH'   }],
     NASCAR: [{ col: 'position',      label: 'POS'  }, { col: 'lapsLed',       label: 'LED'  }]
 };
@@ -995,7 +1103,7 @@ function extractBoxscorePlayers(playerTeams, sport) {
     }
     if (!players.length) return [];
 
-    return want.slice(0, maxStats(sport)).reduce((out, { col, label }) => {
+    return want.slice(0, MAX_STAT_CATS).reduce((out, { col, label }) => {
         const leader = players
             .filter(p => p[col] != null && p[col] !== '' && String(p[col]) !== '0')
             .sort((a, b) => parseFloat(b[col]) - parseFloat(a[col]))[0];
@@ -1006,111 +1114,74 @@ function extractBoxscorePlayers(playerTeams, sport) {
 
 /* ════════════════════════════════════════════════════════
    DOM BUILDER
-   MEMORY: in-place updates after first build — no innerHTML
-   wipes, no node churn, minimal GC pressure on BrightSign.
+   MEMORY: only items whose game actually changed are replaced.
 ════════════════════════════════════════════════════════ */
 var tickerBuilt = false;
 
+var scroller = createScroller(track, document.querySelector('.ticker-track-wrap'), 0.06, 1);
+
 /*
-  PERFORMANCE: ResizeObserver recalculates scroll speed only
-  when the container actually changes size (e.g. screen resize,
-  orientation change). Falls back to a one-time RAF on older Chrome.
+  UPDATES
+  Each game's own ticker item (found by its id) is swapped for a fresh one when something
+  about it changed. Items on screen wait until they have scrolled off, so text never shifts
+  while someone is reading it. Games added, removed or re-ordered are held until the scroll
+  finishes its pass, then the new list follows on from what's showing.
 */
-var trackWrap = document.querySelector('.ticker-track-wrap');
-
-function calibrateSpeed() {
-    var halfW    = track.scrollWidth / 2;
-    var pxPerSec = window.innerWidth * 0.06;
-    var dur      = Math.max(20, halfW / pxPerSec);
-    track.style.webkitAnimationDuration = dur + 's';
-    track.style.animationDuration       = dur + 's';
+var builtSig     = '';
+var pendingGames = null;
+var retryTimer   = null;
+function gameKey(g)    { return g.sport + ':' + g.eventId; }
+function gameSig(games){ return games.map(gameKey).join(','); }
+function itemSig(g)    { return JSON.stringify([g.stateId, g.statusText, g.sitText, g.redZone, g.tv, g.away, g.home, g.stats]); }
+function fullBuild(games) {
+    tickerBuilt  = true;
+    builtSig     = gameSig(games);
+    pendingGames = null;
+    scroller.build(function() { return games.map(buildItem); });
 }
-
-if (window.ResizeObserver && trackWrap) {
-    var ro = new ResizeObserver(function() {
-        if (tickerBuilt) calibrateSpeed();
-    });
-    ro.observe(trackWrap);
+function buildTicker(games) {
+    if (!tickerBuilt) { track.textContent = ''; fullBuild(games); return; }
+    patchGames(games);
+    pendingGames = (gameSig(games) !== builtSig) ? games : null;
 }
-
-function buildTicker(games, news) {
-    news = news || [];
-    // Sequence: news headlines first, then scores — doubled for seamless loop
-    var sequence = news.concat(games);
-    var doubled  = sequence.concat(sequence);
-
-    // Always do a full rebuild since news+game count can change each cycle
-    var frag = document.createDocumentFragment();
-    for (var i = 0; i < doubled.length; i++) {
-        var card = (doubled[i].type === 'news') ? buildNewsItem(doubled[i]) : buildItem(doubled[i]);
-        frag.appendChild(card);
-    }
-    track.innerHTML = '';
-    track.appendChild(frag);
-    tickerBuilt = true;
-
-    // Calibrate speed — ResizeObserver handles future changes
-    if (window.ResizeObserver) {
-        calibrateSpeed();
-    } else {
-        requestAnimationFrame(calibrateSpeed);
-    }
-}
-
-function updateItem(item, g) {
-    item.className = 'ticker-item' + (g.isLive ? ' is-live' : g.isFinal ? ' is-final' : '');
-
-    var statusEl = item.querySelector('.ti-status');
-    if (statusEl) {
-        statusEl.textContent = g.statusText;
-        statusEl.className   = 'ti-status' + (g.isLive ? ' live' : g.isFinal ? ' final' : '');
-    }
-
-    var scores = item.querySelectorAll('.ti-score');
-    if (scores.length >= 2) {
-        scores[0].textContent = g.away.score;
-        scores[0].className   = 'ti-score' + (g.away.won ? ' winner' : '');
-        scores[1].textContent = g.home.score;
-        scores[1].className   = 'ti-score' + (g.home.won ? ' winner' : '');
-    }
-
-    var abbrs = item.querySelectorAll('.ti-abbr');
-    if (abbrs.length >= 2) {
-        abbrs[0].className = 'ti-abbr' + (g.away.won ? ' winner' : '');
-        abbrs[1].className = 'ti-abbr' + (g.home.won ? ' winner' : '');
-    }
-
-    var row2 = item.querySelector('.ti-row2');
-    if ((g.isLive || g.isFinal) && g.stats.length > 0) {
-        if (!row2) {
-            item.appendChild(buildStatsRow(g.stats));
-        } else {
-            var names = row2.querySelectorAll('.ti-stat-name');
-            var vals  = row2.querySelectorAll('.ti-stat-val');
-            var cats  = row2.querySelectorAll('.ti-cat');
-            for (var i = 0; i < g.stats.length; i++) {
-                if (names[i]) names[i].textContent = g.stats[i].name + ' ';
-                if (vals[i])  vals[i].innerHTML    = highlightVal(g.stats[i].val, g.stats[i].key);
-                if (cats[i])  cats[i].textContent  = g.stats[i].cat;
+function patchGames(games) {
+    var waiting = false;
+    clearTimeout(retryTimer);
+    scroller.update(function(isBusy) {
+        games.forEach(function(g) {
+            var sig = itemSig(g);
+            var nodes = track.querySelectorAll('.ticker-item[data-key="' + gameKey(g) + '"]');
+            for (var i = 0; i < nodes.length; i++) {
+                if (nodes[i]._sig === sig) continue;
+                if (isBusy(nodes[i])) { waiting = true; continue; }
+                nodes[i].parentNode.replaceChild(buildItem(g), nodes[i]);
             }
-        }
-    } else if (row2) {
-        row2.parentNode.removeChild(row2);
-    }
+        });
+    });
+    if (waiting) retryTimer = setTimeout(function() { patchGames(allGames); }, 8000);
+}
+scroller.onLoop = function() {
+    if (!pendingGames) return false;
+    fullBuild(pendingGames);
+    return true;
+};
+/* Replaces the ticker with a one-line message (no games, nothing in season) */
+function showTickerMessage(msg) {
+    clearTimeout(retryTimer);
+    scroller.clear();
+    track.appendChild(el('div', 'ticker-loading', msg));
+    tickerBuilt = false;
+    builtSig = '';
+    pendingGames = null;
 }
 
-/* Build a news headline card */
-function buildNewsItem(n) {
-    var item = el('div', 'ticker-item ticker-news');
-    var row  = el('div', 'ti-row1');
-    row.appendChild(el('span', 'ti-sport ti-sport-news', n.sport));
-    row.appendChild(el('span', 'ti-news-hl', n.headline));
-    item.appendChild(row);
-    return item;
+function itemClass(g) {
+    return 'ticker-item' + (g.isLive ? ' is-live' : g.isFinal ? ' is-final' : '') + (g.isMN ? ' is-mn' : '');
 }
-
 function buildItem(g) {
-    var item = el('div', 'ticker-item' + (g.isLive ? ' is-live' : g.isFinal ? ' is-final' : ''));
+    var item = el('div', itemClass(g));
+    item.setAttribute('data-key', gameKey(g));
+    item._sig = itemSig(g);
     var row1 = el('div', 'ti-row1');
     row1.appendChild(el('span', 'ti-sport', g.sport));
 
@@ -1128,7 +1199,10 @@ function buildItem(g) {
         'ti-status' + (g.isLive ? ' live' : g.isFinal ? ' final' : ''),
         g.statusText
     ));
-
+    if (g.isLive && (g.sport === 'NFL' || g.sport === 'CFB')) {
+        row1.appendChild(el('span', 'ti-sit' + (g.redZone ? ' redzone' : ''), g.sitText));   /* kept even when empty so updates can fill it */
+    }
+    if (!g.isFinal && g.tv) row1.appendChild(el('span', 'ti-tv', g.tv));
     item.appendChild(row1);
 
     if ((g.isLive || g.isFinal) && g.stats.length > 0) {
@@ -1159,7 +1233,7 @@ function buildStatsRow(stats) {
 
 function buildTeam(team, showScore, isWinner) {
     var wrap = el('span', 'ti-team');
-
+    if (team.rank) wrap.appendChild(el('span', 'ti-rank', '#' + team.rank));
     if (team.logo) {
         var img        = document.createElement('img');
         img.className  = 'ti-logo';
@@ -1174,6 +1248,7 @@ function buildTeam(team, showScore, isWinner) {
     if (showScore && team.score !== '') {
         wrap.appendChild(el('span', 'ti-score' + (isWinner ? ' winner' : ''), team.score));
     }
+    if (!showScore && team.record) wrap.appendChild(el('span', 'ti-rec', '(' + team.record + ')'));
     return wrap;
 }
 
@@ -1198,14 +1273,14 @@ function el(tag, cls, txt) {
     return e;
 }
 
-/* ── Start scores + self-scheduling refresh every 60s ── */
-fetchAllScores();
-(function scheduleScores() {
-    setTimeout(function() {
-        fetchAllScores();
-        scheduleScores();
-    }, 60000);
-})();
+/* ── Start + refresh every 60 s ── */
+function scoresCycle() {
+    var scheduled = false;
+    function next() { if (!scheduled) { scheduled = true; setTimeout(scoresCycle, 60000); } }
+    setTimeout(next, 180000);   /* safety net: if a cycle errors out or hangs, still carry on */
+    try { fetchAllScores(next); } catch (e) { next(); }   /* next cycle 60 s after this one finishes */
+}
+scoresCycle();
 
 /* ════════════════════════════════════════════════════════
    5. SMART AUTO-RELOAD
@@ -1222,24 +1297,9 @@ function smartReload() {
     if (hour >= 2 && hour < 4) {
         location.reload();
     }
+    setTimeout(smartReload, 1800000);
 }
-
-/* ── Smart reload: self-scheduling, checks every 30 min ── */
-(function scheduleReload() {
-    setTimeout(function() {
-        smartReload();
-        scheduleReload();
-    }, 1800000);
-})();
-
-/* ── Stale banner watchdog: self-scheduling, checks every 60s ── */
-(function scheduleStaleCheck() {
-    setTimeout(function() {
-        staleBanner.style.display =
-            (Date.now() - lastSuccessAt > STALE_THRESHOLD) ? 'block' : 'none';
-        scheduleStaleCheck();
-    }, 60000);
-})();
+setTimeout(smartReload, 1800000);
 
 var reloadLock = false;
 document.addEventListener('visibilitychange', function() {

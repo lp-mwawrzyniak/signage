@@ -5,26 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LP Signage - News</title>
 
-    <!--
-      PERFORMANCE: preconnect to every external origin the page talks to.
-      Eliminates DNS + TLS handshake cost on first request to each domain.
-    -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://api.rss2json.com">
     <link rel="preconnect" href="https://cdnjs.cloudflare.com">
 
-    <!--
-      PERFORMANCE: preload the bulldog logo — most visible asset on first paint.
-      Starts downloading before CSS even requests it.
-    -->
     <link rel="preload" as="image"
           href="https://assets-rst7.rschooltoday.com/rst7files/uploads/sites/743/2026/02/27022515/bulldog-30gray-maroon-collar-scaled.png">
 
-    <!--
-      PERFORMANCE: Graduate font non-blocking via media="print" swap trick.
-      Loads async, flips to all when ready — zero render blocking.
-    -->
     <link rel="preload" as="style"
           href="https://fonts.googleapis.com/css2?family=Graduate&display=swap">
     <link href="https://fonts.googleapis.com/css2?family=Graduate&display=swap"
@@ -33,29 +21,16 @@
         <link href="https://fonts.googleapis.com/css2?family=Graduate&display=swap" rel="stylesheet">
     </noscript>
 
-    <!--
-      PERFORMANCE: Font Awesome non-blocking — only used for loading spinner.
-    -->
     <link rel="stylesheet"
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
           media="print" onload="this.media='all'">
 
     <style>
-        /*
-          CRITICAL CSS — fully inlined, zero-latency first paint.
-          All sizing in vw/vh: works at any 16:9 resolution unchanged.
-
-          Grid rows:
-            Header  10vh   (~108px @ 1080p)
-            Slides  1fr    (all remaining space)
-            Ticker  9.5vh  (~103px @ 1080p)
-        */
-
         :root {
-            --maroon:     #7a0019;
-            --gold:       #ffcc33;
-            --border:     2.2px solid white;
-            --news-blue:  #1a5fa8;
+            --maroon:    #7a0019;
+            --gold:      #ffcc33;
+            --border:    2.2px solid white;
+            --news-blue: #1a5fa8;
         }
 
         *, *::before, *::after { box-sizing: border-box; }
@@ -79,7 +54,7 @@
             height: 100vh;
         }
 
-        /* ── HEADER ── */
+        /* HEADER */
         .zone-header {
             display: grid;
             grid-template-columns: 1fr auto 1fr;
@@ -147,14 +122,10 @@
             white-space: nowrap;
         }
 
-        /* ── SLIDES ── */
+        /* SLIDES */
         .zone-slides {
             overflow: hidden;
             background: #000;
-            /*
-              GPU layer: prevents slide iframe repaints from affecting
-              other compositor layers on the BrightSign player.
-            */
             -webkit-transform: translateZ(0);
             transform: translateZ(0);
         }
@@ -164,7 +135,7 @@
             border: none; display: block;
         }
 
-        /* ── STALE DATA WARNING ── */
+        /* STALE BANNER */
         #stale-banner {
             display: none;
             position: absolute;
@@ -180,9 +151,7 @@
             letter-spacing: 0.03vw;
         }
 
-        /* ══════════════════════════════════════════════
-           NEWS TICKER
-        ══════════════════════════════════════════════ */
+        /* TICKER ZONE */
         .zone-ticker {
             border-top: var(--border);
             background: #0d0d0d;
@@ -237,12 +206,10 @@
         }
 
         /*
-          BRIGHTSIGN GPU OPTIMIZATION:
-          translateZ(0) forces this element onto its own compositor layer.
-          The scroll animation runs entirely on the GPU — no main-thread
-          layout or paint triggered.
-          will-change: transform is the modern equivalent hint for newer
-          Chromium builds. Both specified for BS OS 8 / Chromium 79 compat.
+          GPU OPTIMIZATION: translateZ(0) promotes to own compositor layer.
+          Scroll runs 100% on GPU — no main-thread layout or paint triggered.
+          will-change: transform is the modern hint for newer Chromium builds.
+          Both specified for BrightSign OS 8 / Chromium 79 compatibility.
         */
         .ticker-track {
             display: -webkit-flex;
@@ -250,27 +217,16 @@
             -webkit-align-items: center;
             align-items: center;
             white-space: nowrap;
-            -webkit-animation: tickerScroll 120s linear infinite;
-            animation: tickerScroll 120s linear infinite;
             will-change: transform;
             -webkit-transform: translateZ(0);
             transform: translateZ(0);
             height: 100%;
         }
 
-        @-webkit-keyframes tickerScroll {
-            0%   { -webkit-transform: translateZ(0) translateX(0);     }
-            100% { -webkit-transform: translateZ(0) translateX(-50%);  }
-        }
-        @keyframes tickerScroll {
-            0%   { transform: translateZ(0) translateX(0);    }
-            100% { transform: translateZ(0) translateX(-50%); }
-        }
 
         /*
-          BRIGHTSIGN / MEMORY OPTIMIZATION:
-          contain: layout style — nothing inside a card affects outside layout.
-          Dramatically reduces recalculation scope on in-place DOM updates.
+          MEMORY OPTIMIZATION: contain layout style isolates each card.
+          Reduces browser recalculation scope on in-place DOM updates.
         */
         .ticker-item {
             display: -webkit-inline-flex;
@@ -298,11 +254,7 @@
             font-size: 1.4vw;
         }
 
-        /*
-          Category badge colours driven entirely by CSS data-cat
-          attribute selectors — zero JS style manipulation, faster
-          on BrightSign's Chromium build.
-        */
+        /* NEWS CATEGORY BADGES */
         .ti-cat {
             font-size: 0.68vw;
             font-weight: 800;
@@ -344,6 +296,88 @@
             flex-shrink: 0;
         }
 
+        /* MARKET ITEMS */
+        .ticker-item.is-market {
+            background: #111;
+            border-right: 0.08vw solid #1e1e1e;
+            padding: 0 1.6vw 0 0.8vw;
+            gap: 0.5vw;
+        }
+
+        /* Left accent bar — colour set by .up / .down / .flat on parent */
+        .ticker-item.is-market::before {
+            content: '';
+            display: inline-block;
+            width: 0.14vw;
+            height: 3.5vh;
+            background: #333;
+            border-radius: 0.1vw;
+            -webkit-flex-shrink: 0;
+            flex-shrink: 0;
+            margin-right: 0.25vw;
+        }
+
+        .ticker-item.is-market.up::before   { background: #16a34a; }
+        .ticker-item.is-market.down::before { background: #dc2626; }
+
+        /* Index badge */
+        .ti-mkt-badge {
+            font-size: 0.7vw;
+            font-weight: 900;
+            letter-spacing: 0.05vw;
+            text-transform: uppercase;
+            padding: 0.18vh 0.38vw;
+            border-radius: 0.15vw;
+            -webkit-flex-shrink: 0;
+            flex-shrink: 0;
+            color: #fff;
+        }
+
+        .ti-mkt-badge[data-idx="DOW"]    { background: #1e3a5f; border: 0.04vw solid #2a4f80; }
+        .ti-mkt-badge[data-idx="NASDAQ"] { background: #0c3547; border: 0.04vw solid #0e4d69; }
+        .ti-mkt-badge[data-idx="SP500"]  { background: #2d1f4a; border: 0.04vw solid #3d2a63; }
+
+        .ti-mkt-name {
+            font-size: 1.05vw;
+            font-weight: 700;
+            color: #aaa;
+            white-space: nowrap;
+            -webkit-flex-shrink: 0;
+            flex-shrink: 0;
+        }
+
+        .ti-mkt-price {
+            font-size: 1.28vw;
+            font-weight: 700;
+            color: #fff;
+            white-space: nowrap;
+            -webkit-flex-shrink: 0;
+            flex-shrink: 0;
+            letter-spacing: 0.02vw;
+        }
+
+        .ti-mkt-change {
+            font-size: 1.05vw;
+            font-weight: 600;
+            white-space: nowrap;
+            -webkit-flex-shrink: 0;
+            flex-shrink: 0;
+        }
+
+        .ti-mkt-change.up   { color: #4ade80; }
+        .ti-mkt-change.down { color: #f87171; }
+        .ti-mkt-change.flat { color: #888; }
+
+        .ti-mkt-state {
+            font-size: 0.62vw;
+            font-weight: 800;
+            color: #555;
+            text-transform: uppercase;
+            letter-spacing: 0.05vw;
+            -webkit-flex-shrink: 0;
+            flex-shrink: 0;
+        }
+
         .ticker-loading {
             color: #666;
             font-size: 0.9vw;
@@ -361,7 +395,6 @@
 
 <div class="container">
 
-    <!-- HEADER -->
     <div class="zone-header">
         <div class="header-left">
             <img src="https://assets-rst7.rschooltoday.com/rst7files/uploads/sites/743/2026/02/27022515/bulldog-30gray-maroon-collar-scaled.png"
@@ -377,7 +410,6 @@
         </div>
     </div>
 
-    <!-- SLIDES -->
     <div class="zone-slides">
         <iframe id="slides-frame"
             src="https://docs.google.com/presentation/d/e/2PACX-1vSvdTcNuS1rdz2dt385yfeAPpo2yL-ePwBdxGL91nXPNBuQGs1KfIcFnWhLSK6SuhIQiQMiW-ej0uwh/embed?start=true&loop=true&delayms=15000&rm=minimal"
@@ -386,7 +418,6 @@
         </iframe>
     </div>
 
-    <!-- NEWS TICKER -->
     <div class="zone-ticker">
         <div class="ticker-label">
             NEWS
@@ -395,7 +426,7 @@
         <div class="ticker-track-wrap">
             <div class="ticker-track" id="ticker-track">
                 <div class="ticker-loading">
-                    <i class="fa-solid fa-circle-notch fa-spin"></i> Loading headlines...
+                    <i class="fa-solid fa-circle-notch fa-spin"></i> Loading...
                 </div>
             </div>
         </div>
@@ -407,26 +438,21 @@
 
 <script>
 /*
-  BRIGHTSIGN OS 8 / Chromium 79 compatibility rules applied throughout:
-    - No optional chaining ?.
-    - No nullish coalescing ??
-    - No logical assignment ??=
-    - No numeric separators
-    - All special chars as \uXXXX escapes (bullet, ellipsis, etc.)
-    - All -webkit- prefixes retained on flex and animations
-    - No PWA / service worker / manifest
+  BRIGHTSIGN OS 8 / Chromium 79 compatibility:
+    - No optional chaining ?.  No nullish coalescing ??
+    - No logical assignment ??=  No numeric separators
+    - All special chars as \uXXXX escapes
+    - All -webkit- prefixes retained
+    - No PWA / manifest / service worker
     - All setInterval replaced with self-scheduling setTimeout chains
-      to prevent BrightSign idle-throttling from stalling timers
 */
 
 'use strict';
 
 /* =====================================================
    SECTION 1: CLOCK
-   Fully isolated IIFE + try/catch.
-   Uses self-scheduling setTimeout — immune to idle
-   throttling. Syncs to minute boundary on startup
-   so it never drifts.
+   Isolated IIFE. Self-scheduling setTimeout synced to
+   minute boundary — never drifts, resists BS throttling.
 ===================================================== */
 (function() {
     try {
@@ -436,19 +462,12 @@
         function tick() {
             try {
                 el.textContent = new Date().toLocaleTimeString('en-US', {
-                    hour:     'numeric',
-                    minute:   '2-digit',
-                    hour12:   true,
-                    timeZone: 'America/Chicago'
+                    hour: 'numeric', minute: '2-digit',
+                    hour12: true, timeZone: 'America/Chicago'
                 });
             } catch (e) {}
         }
 
-        /*
-          Sync to the next minute boundary first, then tick every 60s.
-          This ensures the clock always shows :00 seconds — never drifts.
-          setTimeout chain is harder for BrightSign to throttle than setInterval.
-        */
         tick();
         setTimeout(function syncTick() {
             tick();
@@ -459,11 +478,7 @@
 })();
 
 /* =====================================================
-   SECTION 2: SLIDES AUTO-REFRESH
-   Self-scheduling setTimeout replaces setInterval.
-   Refreshes the Google Slides embed every 30 minutes
-   so content changes in the deck appear automatically
-   without a full page reload.
+   SECTION 2: SLIDES AUTO-REFRESH (30 min)
 ===================================================== */
 (function() {
     try {
@@ -479,257 +494,179 @@
 })();
 
 /* =====================================================
-   SECTION 3: TICKER ANIMATION PAUSE
-   Pauses the GPU scroll animation when the page is
-   hidden (display off or input switched on BrightSign).
-   Saves continuous compositor work when not visible.
+   SECTION 3: TICKER SCROLLING
+   (also pauses when the page/screen is hidden)
 ===================================================== */
-(function() {
-    try {
-        document.addEventListener('visibilitychange', function() {
-            try {
-                var t = document.getElementById('ticker-track');
-                if (!t) { return; }
-                var s = document.hidden ? 'paused' : 'running';
-                t.style.webkitAnimationPlayState = s;
-                t.style.animationPlayState       = s;
-            } catch (e) {}
-        });
-    } catch (e) {}
-})();
+/*
+  STEADY SCROLLER
+  Moves the strip at a constant speed and keeps it from ever visibly jumping:
+    - The strip holds the full list at least twice. Each pass ends exactly where the next
+      begins, using measured positions, so the wrap-around can't be seen.
+    - update(): items on screen (or about to be) are left alone; the caller retries them
+      once they have scrolled off. If an off-screen change alters the strip's length, the
+      scroll position is corrected by the same amount.
+    - build(): items still on screen at the end of a pass are kept as a lead-in, and the
+      new list follows them, so new content always scrolls in from the right.
+  Uses element.animate (Chromium 36+), which runs on the GPU like a CSS animation.
+*/
+function createScroller(track, wrap, screensPerSec, groupSize) {
+    var anim = null, from = 0, to = 0, dur = 1;
+    var lead = 0, cycle = 0;            /* number of child nodes in the lead-in / in one full list */
+    var start = 0, len = 0;             /* px: where the list starts, and its length */
+    var api = { onLoop: null };
+
+    function kids()    { return track.children; }
+    function leftOf(n) { return n.getBoundingClientRect().left - track.getBoundingClientRect().left; }
+    function pos() {
+        if (!anim) return from;
+        var t = Math.min(dur, Math.max(0, anim.currentTime || 0));
+        return from + (to - from) * t / dur;
+    }
+    function measure() {
+        start = leftOf(kids()[lead]);
+        len   = leftOf(kids()[lead + cycle]) - start;
+    }
+    function run(x) {
+        var old = anim;
+        from = x;
+        to   = Math.max(x, start + len);
+        dur  = Math.max(1, (to - from) / (window.innerWidth * screensPerSec) * 1000);
+        anim = track.animate(
+            [{ transform: 'translateX(' + (-from) + 'px)' }, { transform: 'translateX(' + (-to) + 'px)' }],
+            { duration: dur, easing: 'linear', fill: 'both' });
+        anim.onfinish = passDone;
+        if (old) { old.onfinish = null; old.cancel(); }
+        if (document.hidden) anim.pause();
+    }
+    function passDone() {
+        if (api.onLoop && api.onLoop()) return;   /* true = new content was built */
+        /* If the copy on screen is still waiting for an update that the first copy already has,
+           wrapping would change its text in view. Move the first copy to the back instead,
+           so the one being shown carries on. */
+        var c = [].slice.call(kids()), rest = c.slice(lead + cycle);
+        if (!sameText(rest, c.slice(lead))) {
+            c.slice(lead, lead + cycle).forEach(function(n) { track.appendChild(n); });
+            measure();
+        }
+        run(start);
+    }
+    function sameText(a, b) {
+        for (var i = 0; i < a.length; i++) {
+            if (!b[i] || a[i].textContent !== b[i].textContent) return false;
+        }
+        return true;
+    }
+
+    /* makeList() returns a fresh array of nodes for one full list. Call when nothing is built, or from onLoop. */
+    api.build = function(makeList) {
+        var keep = [], i, c = kids(), first = makeList();
+        if (cycle) {
+            var x = pos(), edge = x + wrap.clientWidth;
+            for (i = lead + cycle; i < c.length; i++) {
+                if (leftOf(c[i]) >= edge && keep.length % groupSize === 0) break;
+                keep.push(c[i]);
+            }
+            if (sameText(keep, first)) keep = [];   /* the new list opens the same way: no lead-in needed */
+        }
+        var frag = document.createDocumentFragment();
+        keep.forEach(function(n)  { frag.appendChild(n); });
+        first.forEach(function(n) { frag.appendChild(n); });
+        makeList().forEach(function(n) { frag.appendChild(n); });
+        track.textContent = '';
+        track.appendChild(frag);
+        lead  = keep.length;
+        cycle = first.length;
+        measure();
+        /* a short list needs extra copies to fill the screen */
+        var copies = Math.ceil(wrap.clientWidth / Math.max(1, len)) + 1;
+        for (i = 2; i < copies; i++) {
+            makeList().forEach(function(n) { track.appendChild(n); });
+        }
+        run(0);
+    };
+
+    /* change(isBusy) edits or replaces items, skipping any where isBusy(node) is true */
+    api.update = function(change) {
+        if (!cycle) return;
+        var x = pos(), w = wrap.clientWidth, c = kids(), i, anchor = null, spans = [];
+        for (i = 0; i < c.length; i++) {
+            var l = leftOf(c[i]), r = l + c[i].getBoundingClientRect().width;
+            if (!anchor && r > x) anchor = c[i];
+            if (r > x && l < x + w * 1.25) spans.push(c[i]);
+        }
+        var before = anchor ? leftOf(anchor) : 0, oldStart = start, oldLen = len;
+        change(function(node) { return spans.indexOf(node) !== -1; });
+        measure();
+        var shift = anchor ? leftOf(anchor) - before : 0;
+        if (Math.abs(shift) > 0.01 || Math.abs(start - oldStart) > 0.01 || Math.abs(len - oldLen) > 0.01) {
+            run(pos() + shift);
+        }
+    };
+
+    api.clear = function() {
+        if (anim) { anim.onfinish = null; anim.cancel(); anim = null; }
+        track.textContent = '';
+        lead = cycle = start = len = from = to = 0;
+    };
+
+    /* Everything is sized in vw, so on resize keep the same relative spot */
+    window.addEventListener('resize', function() {
+        if (!cycle || !len) return;
+        var part = (pos() - start) / len;
+        measure();
+        run(Math.max(0, start + part * len));
+    });
+    document.addEventListener('visibilitychange', function() {
+        if (!anim) return;
+        if (document.hidden) anim.pause(); else anim.play();
+    });
+    return api;
+}
 
 /* =====================================================
-   SECTION 4: NEWS TICKER
-   Source  : Google News RSS — aggregates AP, Reuters,
-             NPR, major newspapers and thousands of
-             outlets. Free, stable, no API key.
-   Proxy   : rss2json.com converts RSS to clean JSON
-             with full CORS headers. Works reliably
-             with standard Google News RSS format.
-   Feeds   : 9 categories, 10 headlines each (~90 total)
-   Refresh : self-scheduling setTimeout every 5 minutes
-   Dedup   : title-only key — catches duplicates that
-             appear in multiple category feeds (e.g.
-             a story in both TOP and US is shown once)
-   Stale   : banner shown if no successful fetch > 10 min
+   SECTION 4: TICKER — MARKETS + NEWS
+
+   Both come from the school's Google Apps Script (news_feed_apps_script.gs).
+   Markets: refreshed every 2 minutes, patched in place.
+   News   : Google News headlines, refreshed every 5 minutes.
+   Dedup  : title-only key drops cross-feed duplicates.
 ===================================================== */
 (function() {
     try {
-
-    var RSS2JSON  = 'https://api.rss2json.com/v1/api.json?count=10&rss_url=';
-    var TIMEOUT   = 9000;
-    var STALE_MS  = 600000;
-    var MAX_LEN   = 110;
-    var lastOk    = 0;
-    var built     = false;
 
     var track     = document.getElementById('ticker-track');
     var trackWrap = document.querySelector('.ticker-track-wrap');
     var banner    = document.getElementById('stale-banner');
-
     if (!track) { return; }
 
-    /*
-      Google News RSS topic feeds — stable URL format since 2020.
-      Aggregates real wire content (AP, Reuters, etc.) across
-      all major categories. No API key or account required.
-    */
-    var FEEDS = [
-        { label: 'TOP',      url: 'https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en'                                     },
-        { label: 'US',       url: 'https://news.google.com/rss/headlines/section/topic/NATION?hl=en-US&gl=US&ceid=US:en'      },
-        { label: 'WORLD',    url: 'https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-US&gl=US&ceid=US:en'       },
-        { label: 'POLITICS', url: 'https://news.google.com/rss/search?q=US+politics&hl=en-US&gl=US&ceid=US:en'               },
-        { label: 'SPORTS',   url: 'https://news.google.com/rss/headlines/section/topic/SPORTS?hl=en-US&gl=US&ceid=US:en'     },
-        { label: 'BUSINESS', url: 'https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en'   },
-        { label: 'TECH',     url: 'https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-US&gl=US&ceid=US:en' },
-        { label: 'HEALTH',   url: 'https://news.google.com/rss/headlines/section/topic/HEALTH?hl=en-US&gl=US&ceid=US:en'     },
-        { label: 'SCIENCE',  url: 'https://news.google.com/rss/headlines/section/topic/SCIENCE?hl=en-US&gl=US&ceid=US:en'    }
-    ];
+    var newsHeadlines = [];
+    var marketData    = [];
+    var tickerBuilt   = false;
+    var newsLastOk    = Date.now();   /* counts from page load, so a first load that never succeeds still shows the banner */
+    var builtSig      = '';           /* what's currently on the ticker */
+    var pendingBuild  = false;        /* new content waiting for the scroll loop to finish */
+    var STALE_MS      = 600000;
+    var NEWS_TIMEOUT  = 9000;
 
     /*
-      AbortController available Chromium 66+, safe for BrightSign OS 8.
-      Prevents hung fetch requests from accumulating if the network
-      is slow — each fetch is hard-cancelled after TIMEOUT ms.
+      BUILD GATE
+      When news headlines arrive they don't build the ticker immediately.
+      Instead a gate timer starts (MKT_GATE_MS). If market data arrives
+      before the gate fires, both are built together and the gate is
+      cancelled. If the gate fires first, the ticker builds with just
+      news headlines — stocks join at the end of a scroll loop.
+      MKT_GATE_MS should be longer than the typical market fetch time.
+      
     */
-    function fetchWithTimeout(url) {
-        var ctrl  = new AbortController();
-        var timer = setTimeout(function() { ctrl.abort(); }, TIMEOUT);
-        return fetch(url, { signal: ctrl.signal })
-            .then(function(r) { clearTimeout(timer); return r; })
-            .catch(function(e) { clearTimeout(timer); throw e; });
-    }
+    var MKT_GATE_MS   = 8000;   /* ms to wait for market data before giving up */
+    var mktGateTimer  = null;   /* handle for the pending gate timeout          */
+    var mktReady      = false;  /* true once market data has arrived at least once */
 
-    /*
-      Google News RSS titles arrive as "Headline text - Source Name".
-      Split on the LAST " - " to separate the headline from the
-      publication credit. Guard: only split if title portion is
-      meaningful (> 15 chars) to avoid false splits on short titles.
-    */
-    function splitTitle(raw) {
-        var idx = raw.lastIndexOf(' - ');
-        if (idx > 15) {
-            return {
-                title:  raw.slice(0, idx).trim(),
-                source: raw.slice(idx + 3).trim()
-            };
-        }
-        return { title: raw.trim(), source: '' };
-    }
-
-    function parseFeed(json, label) {
-        var items = (json && json.items) ? json.items : [];
-        var out = [];
-        var i, raw, split, title, pd;
-
-        for (i = 0; i < items.length; i++) {
-            raw = (items[i].title || '').trim();
-            if (!raw) { continue; }
-
-            split = splitTitle(raw);
-            title = split.title;
-
-            /* Truncate runaway headlines */
-            if (title.length > MAX_LEN) {
-                title = title.slice(0, MAX_LEN - 1) + '\u2026';
-            }
-
-            pd = items[i].pubDate ? new Date(items[i].pubDate) : null;
-            if (pd && isNaN(pd.getTime())) { pd = null; }
-
-            out.push({
-                cat:    label,
-                title:  title,
-                source: split.source,
-                pub:    pd,
-                /*
-                  DEDUP KEY: title-only (not label + title).
-                  This catches stories that appear in multiple feeds
-                  (e.g. the same headline in both TOP and US).
-                  First feed to return it wins; duplicates are dropped.
-                */
-                key:    title.slice(0, 40)
-            });
-        }
-        return out;
-    }
-
-    /* ── Stale banner helpers ── */
-    function checkStale() {
-        try {
-            if (lastOk && (Date.now() - lastOk > STALE_MS)) {
-                if (banner) { banner.style.display = 'block'; }
-            }
-        } catch (e) {}
-    }
-
-    /* ── Main fetch — fires all feeds in parallel ── */
-    function fetchAll() {
-        try {
-            var pending = FEEDS.length;
-            var all     = [];
-            var seen    = {};
-
-            function onFeedDone(items) {
-                var i, k;
-                for (i = 0; i < items.length; i++) {
-                    k = items[i].key;
-                    if (!seen[k]) { seen[k] = true; all.push(items[i]); }
-                }
-                pending--;
-                if (pending === 0) { onAllDone(); }
-            }
-
-            function onAllDone() {
-                if (!all.length) { checkStale(); return; }
-
-                /* Sort freshest first; undated items sink to bottom */
-                all.sort(function(a, b) {
-                    var ta = a.pub ? a.pub.getTime() : 0;
-                    var tb = b.pub ? b.pub.getTime() : 0;
-                    return tb - ta;
-                });
-
-                lastOk = Date.now();
-                if (banner) { banner.style.display = 'none'; }
-                buildTicker(all);
-            }
-
-            var i;
-            for (i = 0; i < FEEDS.length; i++) {
-                (function(feed) {
-                    var ep = RSS2JSON + encodeURIComponent(feed.url);
-                    fetchWithTimeout(ep)
-                        .then(function(r) {
-                            if (!r.ok) { throw new Error('HTTP ' + r.status); }
-                            return r.json();
-                        })
-                        .then(function(j) { onFeedDone(parseFeed(j, feed.label)); })
-                        .catch(function()  { onFeedDone([]); });
-                })(FEEDS[i]);
-            }
-        } catch (e) {}
-    }
-
-    /* ── Speed calibration ──
-       Tunes animation duration dynamically based on content width.
-       Target: ~5.5% of viewport width per second (comfortable reading pace).
-       ResizeObserver recalibrates only when the container actually resizes —
-       no polling, no unnecessary recalculation.
-    */
-    function calibrate() {
-        try {
-            var half     = track.scrollWidth / 2;
-            var pxPerSec = window.innerWidth * 0.055;
-            var dur      = Math.max(30, half / pxPerSec);
-            track.style.webkitAnimationDuration = dur + 's';
-            track.style.animationDuration       = dur + 's';
-        } catch (e) {}
-    }
-
-    if (window.ResizeObserver && trackWrap) {
-        try {
-            var ro = new ResizeObserver(function() {
-                if (built) { calibrate(); }
-            });
-            ro.observe(trackWrap);
-        } catch (e) {}
-    }
-
-    /* ── Element factory ── */
+    /* ── Shared helpers ── */
     function elc(tag, cls) {
         var e = document.createElement(tag);
         e.className = cls;
         return e;
-    }
-
-    function buildItem(h) {
-        var item = elc('div', 'ticker-item');
-
-        var cat = elc('span', 'ti-cat');
-        cat.setAttribute('data-cat', h.cat);
-        cat.textContent = h.cat;
-        item.appendChild(cat);
-
-        var hl = elc('span', 'ti-headline');
-        hl.textContent = h.title;
-        item.appendChild(hl);
-
-        if (h.source) {
-            var src = elc('span', 'ti-source');
-            src.textContent = h.source;
-            item.appendChild(src);
-        }
-
-        return item;
-    }
-
-    function updateItem(node, h) {
-        var c = node.querySelector('.ti-cat');
-        var t = node.querySelector('.ti-headline');
-        var s = node.querySelector('.ti-source');
-        if (c) { c.setAttribute('data-cat', h.cat); c.textContent = h.cat; }
-        if (t) { t.textContent = h.title; }
-        if (s) { s.textContent = h.source || ''; }
     }
 
     function buildDivider() {
@@ -738,68 +675,393 @@
         return d;
     }
 
+    var scroller = createScroller(track, trackWrap, 0.055, 2);   /* 2 = headline + divider */
+
+    function fmtPct(n) {
+        return (n >= 0 ? '+' : '-') + Math.abs(n).toFixed(2) + '%';
+    }
+
+    /* ══════════════════════════════════════════════
+       MARKET DATA — from the school's Apps Script feed
+       The script looks the numbers up with a key stored in the Google account.
+       No API key belongs in this file: anyone can read it once it's on GitHub.
+       Each index is followed through the ETF that tracks it, so only % change is shown.
+    ══════════════════════════════════════════════ */
+    /* US market hours, 8:30 AM - 3:00 PM Central, Mon-Fri (holidays not counted) */
+    function marketOpen() {
+        try {
+            var tz  = { timeZone: 'America/Chicago' };
+            var now = new Date();
+            var wd  = now.toLocaleDateString('en-US', { timeZone: tz.timeZone, weekday: 'short' });
+            var h   = parseInt(now.toLocaleString('en-US', { timeZone: tz.timeZone, hour: 'numeric', hour12: false }), 10) % 24;
+            var m   = parseInt(now.toLocaleString('en-US', { timeZone: tz.timeZone, minute: 'numeric' }), 10);
+            var t   = h * 60 + m;
+            return wd !== 'Sat' && wd !== 'Sun' && t >= 510 && t < 900;
+        } catch (e) { return true; }
+    }
+
+    function fetchMarket() {
+        if (!NEWS_SCRIPT_URL) { return; }
+        fetchWithTimeout(NEWS_SCRIPT_URL + '?only=markets', SCRIPT_TIMEOUT)
+            .then(function(r) {
+                if (!r.ok) { throw new Error('HTTP ' + r.status); }
+                return r.json();
+            })
+            .then(function(j) {
+                var list = (j && j.markets) ? j.markets : [];
+                if (!list.length) { console.log('[MARKET] no data'); return; }
+                marketData = list;
+                mktReady   = true;
+                if (tickerBuilt) {
+                    updateMarketNodes();
+                    tryBuildTicker();   /* any index not on the ticker yet joins at the end of the loop */
+                } else {
+                    if (mktGateTimer !== null) { clearTimeout(mktGateTimer); mktGateTimer = null; }
+                    tryBuildTicker();
+                }
+            })
+            .catch(function(e) { console.log('[MARKET] failed: ' + e); });
+    }
+
+    function buildMarketItem(m) {
+        var dir  = m.change > 0 ? 'up' : (m.change < 0 ? 'down' : 'flat');
+        var item = elc('div', 'ticker-item is-market ' + dir);
+
+        item.setAttribute('data-mkt', m.id);
+        var badge = elc('span', 'ti-mkt-badge');
+        badge.setAttribute('data-idx', m.id);
+        badge.textContent = m.name;
+        item.appendChild(badge);
+        var arrow = m.change > 0 ? '\u25b2' : (m.change < 0 ? '\u25bc' : '\u25b6');
+        var chg = elc('span', 'ti-mkt-change ' + dir);
+        chg.textContent = arrow + ' ' + fmtPct(m.pct);
+        item.appendChild(chg);
+        var st = elc('span', 'ti-mkt-state');
+        st.textContent = marketOpen() ? '' : 'Closed';
+        item.appendChild(st);
+        return item;
+    }
+
+    /* Swaps in fresh market numbers. Any on screen wait until they have scrolled off. */
+    var marketRetry = null;
+    function updateMarketNodes() {
+        var waiting = false;
+        clearTimeout(marketRetry);
+        scroller.update(function(isBusy) {
+            marketData.forEach(function(m) {
+                var nodes = track.querySelectorAll('.ticker-item.is-market[data-mkt="' + m.id + '"]');
+                for (var i = 0; i < nodes.length; i++) {
+                    var fresh = buildMarketItem(m);
+                    if (nodes[i].textContent === fresh.textContent && nodes[i].className === fresh.className) { continue; }
+                    if (isBusy(nodes[i])) { waiting = true; continue; }
+                    nodes[i].parentNode.replaceChild(fresh, nodes[i]);
+                }
+            });
+        });
+        if (waiting) { marketRetry = setTimeout(updateMarketNodes, 8000); }
+    }
+
+    /* ══════════════════════════════════════════════
+       NEWS DATA
+    ══════════════════════════════════════════════ */
     /*
-      DOM BUILDER:
-      First build uses DocumentFragment — single DOM insertion,
-      avoids repeated reflow from individual appends.
-      Subsequent refreshes do in-place node updates — no innerHTML
-      wipes, no node churn, minimal GC pressure on BrightSign.
+      NEWS SOURCE
+      Paste the Web app URL of the school's Apps Script news feed here (see news_feed_apps_script.gs).
+      It serves every category in one request with no daily feed limit.
+      Leave it '' to use rss2json instead (free plan: only about 5 feeds a day).
     */
-    function buildTicker(headlines) {
-        /* Double list for seamless -50% translateX infinite loop */
-        var doubled = headlines.concat(headlines);
+    var NEWS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz9WyZi_pNdgk57N6ABmBa3b-214cx4svHBHW3PZZIbhMiDoDZ1SfQ-nFr3zf67gk-k/exec';
+    var SCRIPT_TIMEOUT  = 20000;   /* the script can take a few seconds when Google News is re-fetched */
+    var RSS2JSON = 'https://api.rss2json.com/v1/api.json?count=10&rss_url=';
+    var MAX_LEN  = 110;
 
-        if (!built) {
-            var frag = document.createDocumentFragment();
-            var i;
-            for (i = 0; i < doubled.length; i++) {
-                frag.appendChild(buildItem(doubled[i]));
-                if (i < doubled.length - 1) { frag.appendChild(buildDivider()); }
-            }
-            track.innerHTML = '';
-            track.appendChild(frag);
-            built = true;
-        } else {
-            /*
-              In-place update: patch text content without rebuilding DOM.
-              Avoids reflow cost of removing/inserting nodes, which is
-              expensive on BrightSign's Chromium build.
-            */
-            var nodes = track.querySelectorAll('.ticker-item');
-            var j;
-            for (j = 0; j < doubled.length; j++) {
-                if (nodes[j]) { updateItem(nodes[j], doubled[j]); }
-            }
-        }
+    /* Categories shown on the ticker. With the Apps Script feed, any of these can be added:
+       TOP, US, WORLD, POLITICS, SPORTS, BUSINESS, TECH, HEALTH, SCIENCE (the url is only used by rss2json).
+       Without it, rss2json's free plan only serves about 5 different feeds a day, so keep it to 5. */
+    var FEEDS = [
+        { label: 'TOP',      url: 'https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en'                                     },
+        { label: 'US',       url: 'https://news.google.com/rss/headlines/section/topic/NATION?hl=en-US&gl=US&ceid=US:en'      },
+        { label: 'WORLD',    url: 'https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-US&gl=US&ceid=US:en'       },
+        { label: 'SPORTS',   url: 'https://news.google.com/rss/headlines/section/topic/SPORTS?hl=en-US&gl=US&ceid=US:en'     },
+        { label: 'SCIENCE',  url: 'https://news.google.com/rss/headlines/section/topic/SCIENCE?hl=en-US&gl=US&ceid=US:en'    }
+    ];
 
-        if (window.ResizeObserver) {
-            calibrate();
-        } else {
-            requestAnimationFrame(calibrate);
+    function fetchWithTimeout(url, ms) {
+        var ctrl  = new AbortController();
+        var timer = setTimeout(function() { ctrl.abort(); }, ms);
+        return fetch(url, { signal: ctrl.signal })
+            .then(function(r) { clearTimeout(timer); return r; })
+            .catch(function(e) { clearTimeout(timer); throw e; });
+    }
+
+    function splitTitle(raw) {
+        var idx = raw.lastIndexOf(' - ');
+        if (idx > 15) {
+            return { title: raw.slice(0, idx).trim(), source: raw.slice(idx + 3).trim() };
         }
+        return { title: raw.trim(), source: '' };
+    }
+
+    function parseFeed(json, label) {
+        var items = (json && json.items) ? json.items : [];
+        var out = [];
+        var i, raw, split, title, pd;
+        for (i = 0; i < items.length; i++) {
+            raw = (items[i].title || '').trim();
+            if (!raw) { continue; }
+            split = splitTitle(raw);
+            title = split.title;
+            if (title.length > MAX_LEN) { title = title.slice(0, MAX_LEN - 1) + '\u2026'; }
+            pd = items[i].pubDate ? new Date(items[i].pubDate) : null;
+            if (pd && isNaN(pd.getTime())) { pd = null; }
+            out.push({
+                cat: label, title: title, source: split.source, pub: pd,
+                key: title.slice(0, 40)
+            });
+        }
+        return out;
+    }
+
+    function checkStale() {
+        try {
+            if (newsLastOk && (Date.now() - newsLastOk > STALE_MS)) {
+                if (banner) { banner.style.display = 'block'; }
+            }
+        } catch (e) {}
     }
 
     /*
-      SELF-SCHEDULING setTimeout CHAINS replace all setInterval calls.
-      BrightSign Chromium throttles setInterval when it considers the
-      page idle — timers can slow to a crawl or stop entirely.
-      A setTimeout that reschedules itself after each execution is
-      treated as active ongoing work and is much harder to suppress.
-      News fetch also benefits because the next fetch cannot start
-      until the previous one resolves — no overlapping requests.
+      SHORTER LOOP + RELIABLE FEEDS
+      rss2json's free plan rejects rapid requests (HTTP 429), so asking for all 9 feeds
+      at once left several categories empty. Feeds are now requested FEED_GAP_MS apart,
+      and each category keeps its last good headlines if a refresh fails.
+      To keep the loop to a few minutes, only the newest PER_CAT headlines of each category
+      (TOP_PER_CAT for Top Stories) from the last MAX_AGE_MS are shown, mixed so
+      categories alternate instead of bunching up.
     */
-    function scheduleFetch() {
-        fetchAll();
-        setTimeout(scheduleFetch, 300000);   /* 5 minutes */
+    var FEED_GAP_MS = 2500;
+    var PER_CAT     = 3;
+    var TOP_PER_CAT = 4;
+    var MAX_AGE_MS  = 24 * 3600000;
+    var lastGood    = {};   /* category label -> its last successfully loaded headlines */
+
+    function pickHeadlines() {
+        var now = Date.now(), seen = {}, lists = [], i, j, h, list, cap;
+        for (i = 0; i < FEEDS.length; i++) {
+            var items = (lastGood[FEEDS[i].label] || []).slice();
+            items.sort(function(a, b) { return (b.pub ? b.pub.getTime() : 0) - (a.pub ? a.pub.getTime() : 0); });
+            cap  = FEEDS[i].label === 'TOP' ? TOP_PER_CAT : PER_CAT;
+            list = [];
+            for (j = 0; j < items.length && list.length < cap; j++) {
+                h = items[j];
+                if (h.pub && now - h.pub.getTime() > MAX_AGE_MS) continue;   /* older than a day */
+                if (seen[h.key]) continue;                                    /* same story in two feeds */
+                seen[h.key] = true;
+                list.push(h);
+            }
+            lists.push(list);
+        }
+        /* round-robin: Top, US, World, ... then the 2nd of each, and so on */
+        var out = [], round, more = true;
+        for (round = 0; more; round++) {
+            more = false;
+            for (i = 0; i < lists.length; i++) {
+                if (lists[i][round]) { out.push(lists[i][round]); more = true; }
+            }
+        }
+        return out;
+    }
+
+    function fetchNews(done) {
+        done = done || function() {};
+        try {
+            var pending = FEEDS.length;
+            var anyOk   = false;
+            function onFeedDone(label, items) {
+                if (items && items.length) { lastGood[label] = items; anyOk = true; }
+                pending--;
+                if (pending === 0) { onAllDone(); }
+            }
+            function onAllDone() {
+                var all = pickHeadlines();
+                if (!all.length) {
+                    checkStale();
+                    if (!tickerBuilt) {
+                        track.innerHTML = '';
+                        var msg = elc('div', 'ticker-loading');
+                        msg.textContent = 'Headlines unavailable — retrying…';
+                        track.appendChild(msg);
+                    }
+                    done(false);
+                    return;
+                }
+                if (anyOk) {
+                    newsLastOk = Date.now();
+                    if (banner) { banner.style.display = 'none'; }
+                } else {
+                    checkStale();   /* every feed failed this time: keep showing the last good headlines */
+                }
+                newsHeadlines = all;
+                done(true);
+                if (mktReady || tickerBuilt) {
+                    tryBuildTicker();
+                } else {
+                    /* market data still loading: wait up to MKT_GATE_MS for it, then build without it */
+                    if (mktGateTimer !== null) { clearTimeout(mktGateTimer); }
+                    mktGateTimer = setTimeout(function() {
+                        mktGateTimer = null;
+                        tryBuildTicker();
+                    }, MKT_GATE_MS);
+                }
+            }
+            var i;
+            if (NEWS_SCRIPT_URL) {
+                /* One request to the school's Apps Script feed returns every category */
+                fetchWithTimeout(NEWS_SCRIPT_URL, SCRIPT_TIMEOUT)
+                    .then(function(r) {
+                        if (!r.ok) { throw new Error('HTTP ' + r.status); }
+                        return r.json();
+                    })
+                    .then(function(j) {
+                        var groups = {}, k, it;
+                        var list = (j && j.items) ? j.items : [];
+                        for (k = 0; k < list.length; k++) {
+                            it = list[k];
+                            if (!groups[it.cat]) { groups[it.cat] = []; }
+                            groups[it.cat].push(it);
+                        }
+                        for (k = 0; k < FEEDS.length; k++) {
+                            var g = groups[FEEDS[k].label];
+                            onFeedDone(FEEDS[k].label, g ? parseFeed({ items: g }, FEEDS[k].label) : null);
+                        }
+                    })
+                    .catch(function(e) {
+                        console.log('[NEWS] script feed failed: ' + e);
+                        for (var k = 0; k < FEEDS.length; k++) { onFeedDone(FEEDS[k].label, null); }
+                    });
+                return;
+            }
+            for (i = 0; i < FEEDS.length; i++) {
+                (function(feed, delay) {
+                    setTimeout(function() {
+                        var ep = RSS2JSON + encodeURIComponent(feed.url);
+                        fetchWithTimeout(ep, NEWS_TIMEOUT)
+                            .then(function(r) {
+                                if (!r.ok) { throw new Error('HTTP ' + r.status); }
+                                return r.json();
+                            })
+                            .then(function(j) {
+                                if (j && j.status === 'error') { throw new Error(j.message || 'rss2json error'); }
+                                onFeedDone(feed.label, parseFeed(j, feed.label));
+                            })
+                            .catch(function(e) {
+                                console.log('[NEWS] ' + feed.label + ' failed: ' + e);
+                                onFeedDone(feed.label, null);
+                            });
+                    }, delay);
+                })(FEEDS[i], i * FEED_GAP_MS);
+            }
+        } catch (e) { done(false); }
+    }
+    /* ══════════════════════════════════════════════
+       DOM BUILDER
+       Layout: [DOW][NASDAQ][SP500][news...] x2
+       Market refresh: in-place patch, no rebuild.
+       News refresh  : full rebuild.
+    ══════════════════════════════════════════════ */
+    function buildNewsItem(h) {
+        var item = elc('div', 'ticker-item');
+        var cat  = elc('span', 'ti-cat');
+        cat.setAttribute('data-cat', h.cat);
+        cat.textContent = h.cat;
+        item.appendChild(cat);
+        var hl = elc('span', 'ti-headline');
+        hl.textContent = h.title;
+        item.appendChild(hl);
+        if (h.source) {
+            var src = elc('span', 'ti-source');
+            src.textContent = h.source;
+            item.appendChild(src);
+        }
+        return item;
+    }
+
+    /*
+      REBUILD TIMING
+      The full ticker takes several minutes to scroll by. Rebuilding it the moment new
+      headlines arrive (every 5 min) restarted it from the top, so the later headlines were
+      never shown and the text visibly jumped. Now the first build happens right away;
+      after that, new content waits until the current loop finishes, then swaps in.
+    */
+    function contentSig() {
+        var parts = [], i;
+        for (i = 0; i < marketData.length; i++)    { parts.push(marketData[i].id); }
+        for (i = 0; i < newsHeadlines.length; i++) { parts.push(newsHeadlines[i].key); }
+        return parts.join('|');
+    }
+    function tryBuildTicker() {
+        if (!newsHeadlines.length) { return; }
+        if (!tickerBuilt) { buildNow(); return; }
+        pendingBuild = (contentSig() !== builtSig);
+    }
+    scroller.onLoop = function() {
+        if (!pendingBuild) { return false; }
+        buildNow();
+        return true;
+    };
+    function buildNow() {
+        var cycle = [];
+        var i;
+        for (i = 0; i < marketData.length; i++) {
+            cycle.push({ type: 'market', data: marketData[i] });
+        }
+        for (i = 0; i < newsHeadlines.length; i++) {
+            cycle.push({ type: 'news', data: newsHeadlines[i] });
+        }
+
+        if (!tickerBuilt) { track.textContent = ''; }
+        tickerBuilt  = true;
+        builtSig     = contentSig();
+        pendingBuild = false;
+        scroller.build(function() {
+            var nodes = [];
+            cycle.forEach(function(entry) {
+                nodes.push(entry.type === 'market' ? buildMarketItem(entry.data) : buildNewsItem(entry.data));
+                nodes.push(buildDivider());
+            });
+            return nodes;
+        });
+    }
+
+    /* ══════════════════════════════════════════════
+       SELF-SCHEDULING TIMERS
+       Replace all setInterval — resists BrightSign
+       Chromium idle throttling that stalls timers.
+    ══════════════════════════════════════════════ */
+    function scheduleNews() {
+        var scheduled = false;
+        function next(ok) {
+            if (scheduled) { return; }
+            scheduled = true;
+            /* 5 min normally; 30 s while nothing has loaded yet */
+            setTimeout(scheduleNews, (ok || tickerBuilt) ? 300000 : 30000);
+        }
+        setTimeout(function() { next(false); }, 90000);   /* safety net if a fetch never answers */
+        fetchNews(next);
+    }
+
+    function scheduleMarket() {
+        fetchMarket();
+        setTimeout(scheduleMarket, 120000);   /* 2 min */
     }
 
     function scheduleStale() {
         checkStale();
-        setTimeout(scheduleStale, 60000);    /* 1 minute */
+        setTimeout(scheduleStale, 60000);
     }
 
-    /* Fire immediately on load, then self-schedule */
-    scheduleFetch();
+    scheduleNews();
+    scheduleMarket();
     setTimeout(scheduleStale, 60000);
 
     } catch (e) {}
@@ -807,26 +1069,16 @@
 
 /* =====================================================
    SECTION 5: SMART AUTO-RELOAD
-   Self-scheduling setTimeout replaces setInterval.
-   Reload only fires during the 2-4 AM window to avoid
-   interrupting the school-day display.
-   Screen-wake reload includes a 30-second uptime guard
-   to prevent a boot loop on player startup.
+   Only fires 2-4 AM. Screen-wake reload with 30s guard.
 ===================================================== */
 (function() {
     try {
         var startedAt = Date.now();
 
-        /*
-          Self-scheduling reload check — runs every 30 min.
-          Only calls location.reload() if current hour is 2-3 AM.
-        */
         function scheduleReload() {
             try {
                 var h = parseInt(new Date().toLocaleString('en-US', {
-                    hour:     'numeric',
-                    hour12:   false,
-                    timeZone: 'America/Chicago'
+                    hour: 'numeric', hour12: false, timeZone: 'America/Chicago'
                 }));
                 if (h >= 2 && h < 4) { location.reload(); }
             } catch (e) {}
@@ -834,10 +1086,6 @@
         }
         setTimeout(scheduleReload, 1800000);
 
-        /*
-          Reload on screen wake (display powered back on / input switched).
-          30-second guard prevents an infinite reload loop at boot.
-        */
         var lock = false;
         document.addEventListener('visibilitychange', function() {
             try {
@@ -847,7 +1095,6 @@
                 }
             } catch (e) {}
         });
-
     } catch (e) {}
 })();
 
